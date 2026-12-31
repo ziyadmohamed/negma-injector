@@ -1,69 +1,84 @@
 # Negma Injector
 
-A screen-reader-first HTTP Injector-style tunnel client for Windows.
-Built for NVDA users: every field is labelled, Tab order is logical,
-shortcuts are documented, and the log is a plain readable textbox.
+A Windows tunnel client in the style of HTTP Injector. It opens an SSH tunnel inside a TLS connection with a custom SNI host, then routes your programs through it. Not just the browser.
 
-## ملخص بالعربي
+It exists because of a specific problem. HTTP Injector worked on the phone, but the moment PdaNet shared that connection to the PC, the internet died on both. Proxy tools that only cover the browser were no use; the point was programs like Telegram and TeamTalk. So the injector moved to Windows.
 
-برنامج ويندوز شبه HTTP Injector، معمول أصلًا عشان يشتغل كويس مع NVDA:
-كل خانة ليها اسم واضح، والتنقل بالتاب مرتب، واللوج صندوق نص عادي
-يتقري بسهولة. بيدعم SSL SNI مع SSH و stunnel، ووضع payload proxy،
-و SSH مباشر، وبروكسي SOCKS5 و HTTP محلي، ووضع system-wide بيروّت
-كل البرامج (مش البراوزر بس) عن طريق sing-box و Wintun، مع UDP عن
-طريق badvpn-udpgw لو السيرفر بتاعك مشغّله.
+The interface is built for NVDA first. Every field has a clear label, Tab order follows the order you fill things in, and the log is a plain text box you can read line by line. Nothing important is shown only as an icon or a colour.
 
-## Features
+## What you need
 
-- **SSL SNI mode** (default): TLS to your server's stunnel port
-  (default 444) with a custom SNI host, SSH inside the TLS stream.
-  Certificate and SSH host-key fingerprints are logged; certificate
-  verification is optional because stunnel is often self-signed.
-- **Payload-proxy mode** with placeholders `[host_port]`, `[host]`,
-  `[port]`, `[protocol]`, `[ua]`, `[crlf]`, `[lf]`, `[cr]`.
-- **Direct SSH mode.**
-- Local **SOCKS5** proxy at `127.0.0.1:1080` and **HTTP** proxy at
-  `127.0.0.1:8080`.
-- **System-wide mode** (sing-box TUN + Wintun): routes all programs,
-  not just the browser. The Windows system proxy is turned off while
-  it runs and restored exactly when it stops.
-- **UDP** through badvpn-udpgw on your SSH server (default port 7300),
-  so UDP programs and DNS can work too.
-- Saved profiles in `%AppData%\NegmaInjector\profiles.json`; a
-  remembered password is DPAPI-encrypted for your Windows user,
-  never stored in plaintext.
-- Connection tester: check `host:port` through the tunnel vs direct.
+- Windows, 64-bit.
+- .NET 8 Desktop Runtime x64, free from https://dotnet.microsoft.com/en-us/download/dotnet/8.0 — pick ".NET Desktop Runtime" for Windows x64, not the SDK.
+- Your own SSH server, or one you are allowed to use. For SSL SNI mode it needs stunnel listening, usually on port 444, forwarding to SSH.
+- For UDP, the server needs badvpn-udpgw, usually on port 7300.
 
-## Requirements
+No server or account comes with the program. Those are yours.
 
-- Windows x64.
-- **.NET 8 Desktop Runtime x64** (free):
-  https://dotnet.microsoft.com/en-us/download/dotnet/8.0
-  Choose ".NET Desktop Runtime 8.x" for Windows x64.
-- Your own SSH server. For SSL SNI mode it needs stunnel listening
-  (commonly port 444) forwarding to SSH. For UDP it needs
-  badvpn-udpgw (commonly port 7300).
-- System-wide mode needs administrator rights and `sing-box.exe` +
-  `wintun.dll` beside `NegmaInjector.exe` (included in the release
-  package; see THIRD_PARTY_NOTICES.md).
+## Running it
 
-## NVDA steps
+Download the all-in-one package, which includes `sing-box.exe` and `wintun.dll` next to the program, and unzip it into a folder. Keep the files together; system-wide mode needs the two extra files beside `NegmaInjector.exe`.
 
-1. Unzip the release package into a folder.
-2. Run `NegmaInjector.exe`. For system-wide mode, run as
-   administrator (Shift+F10, "Run as administrator").
-3. Tab through the fields: SNI host, server, port, SSH username,
-   SSH password. Press **Alt+S** to start, **Alt+T** to stop,
-   **Alt+V** to save the profile.
-4. Wait for "SSH connected" and "SOCKS5 proxy ready" in the log.
-5. Point a program at SOCKS5 `127.0.0.1:1080`, or set the Windows
-   system proxy to `127.0.0.1:8080`, or press **Alt+Y** for
-   system-wide mode and wait for "System-wide mode is ON".
-6. Stop system-wide mode before stopping the tunnel.
+1. Run `NegmaInjector.exe`. If you plan to use system-wide mode, run it as administrator: Shift+F10, then "Run as administrator".
+2. Fill in the fields with Tab: SNI host, server, port (444 in most setups), SSH username, SSH password.
+3. Press Alt+S to start. Wait for "SSH connected" in the log, then "SOCKS5 proxy ready".
+4. You now have a SOCKS5 proxy at `127.0.0.1:1080` and an HTTP proxy at `127.0.0.1:8080`. Any program with proxy settings can use them.
+5. To send every program through the tunnel without configuring each one, press Alt+Y for system-wide mode and wait for "System-wide mode is ON" before opening anything.
+6. To stop: Alt+Y first to turn system-wide mode off, then Alt+T to close the tunnel.
 
-## Build from source
+Other shortcuts: Alt+V saves the profile. Alt+C runs the connection test.
 
-Needs the .NET 8 SDK: https://dotnet.microsoft.com/en-us/download/dotnet/8.0
+Profiles live in `%AppData%\NegmaInjector\profiles.json`. If you let the program remember the password, it is encrypted with DPAPI for your Windows account. It is never stored as plain text.
+
+## Connection modes
+
+**SSL SNI** is the default. The program connects to the server's stunnel port over TLS, sends the SNI host you typed, and runs SSH inside that TLS connection. The server certificate fingerprint and the SSH host-key fingerprint both go in the log. Certificate verification is off by default because stunnel usually runs with a self-signed certificate; turn it on if yours is not.
+
+**Payload proxy** covers payload-style configs. The payload text can contain `[host_port]`, `[host]`, `[port]`, `[protocol]`, `[ua]`, `[crlf]`, `[lf]`, and `[cr]`.
+
+**Direct SSH** skips TLS and payloads, for servers that accept plain SSH connections.
+
+## System-wide mode
+
+This mode uses sing-box with Wintun to create a virtual network adapter (a TUN device) and sends the machine's traffic through the tunnel. Programs with no proxy settings work without knowing anything changed.
+
+Two things happen on their own:
+
+- The Windows system proxy is switched off when system-wide mode starts and restored exactly as it was when it stops. If the program crashes, the saved setting is restored on the next launch.
+- The program's own connection to your server bypasses the TUN, so the tunnel does not loop into itself. Everything else goes through the tunnel, including other programs connecting to the same server address.
+
+System-wide mode needs administrator rights. Without them, Alt+Y refuses and the log says why.
+
+## UDP
+
+SSH on its own does not carry UDP. The program uses badvpn-udpgw on your server instead, port 7300 by default. You can change the port or turn the feature off in the interface.
+
+When it works, the log shows "UDP gateway connected", and later "UDP gateway: first UDP reply OK" once a real UDP reply comes back. The second line is the proof.
+
+Without udpgw on the server, TCP still works and DNS in system-wide mode falls back to TCP, which is slower. Voice and game traffic that depends on UDP will not work.
+
+## Connection test
+
+The test field plus Alt+C checks a host and port you type, for example a TeamTalk server with `:10335`. It tries the connection through the tunnel and directly, reads the welcome banner if the server sends one, and sends a small UDP probe.
+
+Use it when one program fails and you do not know where. If the test passes through the tunnel and the program still hangs, the problem is probably in that program's settings, or its traffic is not entering the TUN.
+
+## TeamTalk, honestly
+
+TeamTalk is not confirmed working yet. On version 1.6 it hung while connecting to a server and never got in. Version 1.7 changes how DNS and IPv6 are handled and logs TeamTalk traffic by port, but it has not been retested on the machine where the problem showed up.
+
+If you try it, open an issue with the log lines that mention TeamTalk or DNS, and say whether it connected, hung, or failed fast. That detail decides where to look next. More in [troubleshooting](docs/troubleshooting.md).
+
+## Limits
+
+- Locked `.ehi` files cannot be imported. You type the settings into the fields.
+- There is no V2Ray or Xray mode. This program is for SSH, stunnel, and payload configs.
+- System-wide mode routes IPv4. IPv6 connections are rejected quickly instead of hanging, so programs fall back to IPv4.
+- This is an SSH tunnel, not a full VPN. Traffic leaves from your server; that is all it promises.
+
+## Building from source
+
+You need the .NET 8 SDK from the same download page as the runtime.
 
 ```powershell
 dotnet publish src/NegmaInjector.App -c Release -r win-x64 --self-contained false
@@ -71,13 +86,13 @@ dotnet run --project tests/NegmaInjector.Tests -c Release
 ```
 
 Or run `build.ps1`, which publishes and assembles the release folder.
-GitHub Actions (`.github/workflows/build.yml`) builds and tests on
-every push and uploads the package as an artifact.
 
 ## Licence
 
-Negma Injector code: MIT (see LICENSE). Bundled third-party binaries
-in release packages (sing-box, Wintun) keep their own licences; see
-THIRD_PARTY_NOTICES.md. No server, account, or credentials are
-included or provided — bring your own SSH server, and only use
-servers you are allowed to use.
+Negma Injector itself is MIT-licensed; see LICENSE. The all-in-one package bundles sing-box and Wintun, which keep their own licences. Details in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Issues and contributions
+
+For a bug report, include the program version, the connection mode (SSL SNI, payload, or direct SSH), whether system-wide mode was on, and the log lines around the failure. Remove passwords and private server addresses from the log before posting it.
+
+Feature requests are welcome. Keep in mind the program is built around SSH configs; a V2Ray request belongs in a different project.
