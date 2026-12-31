@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+*.user
+*.suo
+.vs/
+profiles.json
+*.log
+*.pem
+sing-box.exe
+wintun.dll
